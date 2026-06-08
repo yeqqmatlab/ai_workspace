@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D人体穴位经络分布模型</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            overflow: hidden;
+            color: #fff;
+        }
+        
+        #container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        
+        svg {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .meridian {
+            fill: none;
+            stroke-opacity: 0.6;
+            stroke-width: 2;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .meridian:hover {
+            stroke-opacity: 1;
+            stroke-width: 3;
+        }
+        
+        .acupoint {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .acupoint:hover {
+            r: 8;
+            filter: drop-shadow(0 0 10px currentColor);
+        }
+        
+        #info-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 350px;
+            background: rgba(255, 255, 255, 0.95);
+            color: #333;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            display: none;
+            max-height: 80vh;
+            overflow-y: auto;
+            z-index: 1000;
+        }
+        
+        #info-panel h2 {
+            color: #c41e3a;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #c41e3a;
+            padding-bottom: 10px;
+        }
+        
+        #info-panel h3 {
+            color: #2c5f8d;
+            margin: 15px 0 10px 0;
+        }
+        
+        #info-panel p {
+            line-height: 1.8;
+            margin-bottom: 10px;
+            text-align: justify;
+        }
+        
+        #info-panel .close-btn {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            font-size: 24px;
+            cursor: pointer;
+            color: #666;
+            transition: color 0.3s;
+        }
+        
+        #info-panel .close-btn:hover {
+            color: #c41e3a;
+        }
+        
+        #title {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            z-index: 1000;
+        }
+        
+        #title h1 {
+            font-size: 28px;
+            color: #ffd700;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+            margin-bottom: 5px;
+        }
+        
+        #title p {
+            font-size: 14px;
+            color: #aaa;
+        }
+        
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+            z-index: 1000;
+        }
+        
+        #controls button {
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            color: #fff;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 14px;
+        }
+        
+        #controls button:hover {
+            background: rgba(255, 255, 255, 0.4);
+        }
+        
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            color: #333;
+            z-index: 1000;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+            font-size: 12px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 3px;
+            margin-right: 8px;
+            border-radius: 2px;
+        }
+        
+        .legend-point {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <svg id="svg"></svg>
+        
+        <div id="title">
+            <h1>🏮 人体穴位经络三维分布模型 🏮</h1>
+            <p>鼠标悬停高亮 · 点击查看详细信息</p>
+        </div>
+        
+        <div id="info-panel">
+            <span class="close-btn" onclick="closePanel()">&times;</span>
+            <div id="info-content"></div>
+        </div>
+        
+        <div id="controls">
+            <button onclick="resetView()">重置视角</button>
+            <button onclick="toggleRotation()">自动旋转</button>
+            <button onclick="zoomIn()">放大</button>
+            <button onclick="zoomOut()">缩小</button>
+        </div>
+        
+        <div class="legend">
+            <h4 style="margin-bottom: 10px; color: #2c5f8d;">图例说明</h4>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #c41e3a;"></div>
+                <span>手太阴肺经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #2c5f8d;"></div>
+                <span>手阳明大肠经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #8b4513;"></div>
+                <span>足阳明胃经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #228b22;"></div>
+                <span>足太阴脾经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #dc143c;"></div>
+                <span>手少阴心经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #4169e1;"></div>
+                <span>手太阳小肠经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #006400;"></div>
+                <span>足太阳膀胱经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #800080;"></div>
+                <span>足少阴肾经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #ff4500;"></div>
+                <span>手厥阴心包经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #daa520;"></div>
+                <span>手少阳三焦经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #32cd32;"></div>
+                <span>足少阳胆经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #9370db;"></div>
+                <span>足厥阴肝经</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-point" style="background: #ffd700;"></div>
+                <span>重要穴位</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 全局变量
+        let svg, g, projection, path;
+        let rotation = { x: 0, y: 0 };
+        let isAutoRotating = false;
+        let rotationInterval;
+        let scale = 1;
+        let isDragging = false;
+        let lastMousePosition = { x: 0, y: 0 };
+        
+        // 十二经络数据（简化版，包含主要穴位）
+        const meridians = [
+            {
+                name: "手太阴肺经",
+                color: "#c41e3a",
+                points: [
+                    { x: -120, y: -80, z: 50, name: "中府", description: "【定位】胸前壁外上方，前正中线旁开6寸，平第1肋间隙处。<br><br>【功效】止咳化痰，宣肺平喘。主治咳嗽、气喘、胸痛、肩背痛。<br><br>【操作】向外斜刺或平刺0.5-0.8寸。" },
+                    { x: -110, y: -60, z: 55, name: "云门", description: "【定位】胸前壁外上方，肩胛骨喙突上方，锁骨下窝凹陷处，距前正中线6寸。<br><br>【功效】宣肺止咳，清热除烦。主治咳嗽、气喘、胸痛、肩关节内侧痛。<br><br>【操作】向外斜刺0.5-0.8寸。" },
+                    { x: -100, y: -40, z: 58, name: "天府", description: "【定位】臂内侧面，肱二头肌桡侧缘，腋前纹头下3寸处。<br><br>【功效】宣通肺气，清热止血。主治气喘、鼻衄、瘿气、上臂内侧痛。<br><br>【操作】直刺0.5-1寸。" },
+                    { x: -95, y: -20, z: 60, name: "侠白", description: "【定位】臂内侧面，肱二头肌桡侧缘，腋前纹头下4寸，或肘横纹上5寸处。<br><br>【功效】宣肺理气，宽胸和胃。主治咳嗽、气喘、干呕、上臂痛。<br><br>【操作】直刺0.5-1寸。" },
+                    { x: -90, y: 0, z: 62, name: "尺泽", description: "【定位】肘横纹中，肱二头肌腱桡侧凹陷处。<br><br>【功效】清肺泻热，舒筋活络。主治咳嗽、气喘、潮热、咽喉肿痛、肘臂挛痛。<br><br>【操作】直刺0.8-1.2寸。" },
+                    { x: -85, y: 20, z: 65, name: "孔最", description: "【定位】前臂掌面桡侧，尺泽与太渊连线上，腕横纹上7寸处。<br><br>【功效】清热解表，润肺利咽。主治咯血、咳嗽、咽喉肿痛、失音、痔疮。<br><br>【操作】直刺0.5-1寸。" },
+                    { x: -80, y: 40, z: 68, name: "列缺", description: "【定位】前臂桡侧缘，桡骨茎突上方，腕横纹上1.5寸。<br><br>【功效】宣肺解表，通经活络。主治头痛、项强、咳嗽、气喘、咽喉痛、口眼歪斜。<br><br>【操作】向上斜刺0.5-0.8寸。" },
+                    { x: -75, y: 55, z: 70, name: "经渠", description: "【定位】前臂掌面桡侧，桡骨茎突与桡动脉之间凹陷处，腕横纹上1寸。<br><br>【功效】宣肺利咽，降逆平喘。主治咳嗽、气喘、咽喉肿痛、手腕痛。<br><br>【操作】避开桡动脉，直刺0.3-0.5寸。" },
+                    { x: -70, y: 70, z: 72, name: "太渊", description: "【定位】腕掌侧横纹桡侧，桡动脉搏动处。<br><br>【功效】补肺益气，止咳化痰，通经活络。主治咳嗽、气喘、无脉症、腕臂痛。<br><br>【操作】避开桡动脉，直刺0.3-0.5寸。" },
+                    { x: -60, y: 85, z: 75, name: "鱼际", description: "【定位】手拇指本节（第1掌指关节）后凹陷处，约第1掌骨中点桡侧，赤白肉际处。<br><br>【功效】清肺泻火，利咽止痛。主治咳嗽、咯血、咽喉肿痛、失音、发热。<br><br>【操作】直刺0.5-0.8寸。" },
+                    { x: -50, y: 95, z: 78, name: "少商", description: "【定位】手拇指末节桡侧，距指甲角0.1寸。<br><br>【功效】清热利咽，醒脑开窍。主治咽喉肿痛、鼻衄、高热、昏迷、癫狂。<br><br>【操作】浅刺0.1寸或点刺出血。" }
+                ]
+            },
+            {
+                name: "手阳明大肠经",
+                color: "#2c5f8d",
+                points: [
+                    { x: 50, y: 95, z: 78, name: "商阳", description: "【定位】手食指末节桡侧，距指甲角0.1寸。<br><br>【功效】清热解表，开窍醒神。主治咽喉肿痛、齿痛、耳聋、耳鸣、昏厥。<br><br>【操作】浅刺0.1寸或点刺出血。" },
+                    { x: 60, y: 85, z: 75, name: "二间", description: "【定位】微握拳，手食指本节（第2掌指关节）前，桡侧凹陷处。<br><br>【功效】清热解表，利咽消肿。主治目昏、鼻衄、齿痛、咽喉肿痛、热病。<br><br>【操作】直刺0.2-0.3寸。" },
+                    { x: 70, y: 70, z: 72, name: "三间", description: "【定位】微握拳，手食指本节（第2掌指关节）后，桡侧凹陷处。<br><br>【功效】清热利咽，通腑止痛。主治齿痛、咽喉肿痛、腹胀、肠鸣、嗜睡。<br><br>【操作】直刺0.3-0.5寸。" },
+                    { x: 75, y: 55, z: 70, name: "合谷", description: "【定位】手背，第1、2掌骨间，当第2掌骨桡侧的中点处。<br><br>【功效】疏风解表，镇痛通络。主治头痛、目赤肿痛、鼻衄、齿痛、口眼歪斜、耳聋。<br><br>【操作】直刺0.5-1寸。孕妇禁针。" },
+                    { x: 80, y: 40, z: 68, name: "阳溪", description: "【定位】腕背横纹桡侧，拇短伸肌腱与拇长伸肌腱之间的凹陷中。<br><br>【功效】清热散风，通经活络。主治头痛、目赤肿痛、耳聋、耳鸣、咽喉肿痛、手腕痛。<br><br>【操作】直刺0.5-0.8寸。" },
+                    { x: 85, y: 20, z: 65, name: "偏历", description: "【定位】屈肘，前臂背面桡侧，阳溪与曲池连线上，腕横纹上3寸处。<br><br>【功效】清热利尿，通经活络。主治耳鸣、鼻衄、喉痛、手臂酸痛、水肿。<br><br>【操作】直刺或斜刺0.5-0.8寸。" },
+                    { x: 90, y: 0, z: 62, name: "温溜", description: "【定位】屈肘，前臂背面桡侧，阳溪与曲池连线上，腕横纹上5寸处。<br><br>【功效】清热解毒，理肠通腑。主治头痛、面肿、咽喉肿痛、疔疮、腹痛。<br><br>【操作】直刺0.5-1寸。" },
+                    { x: 95, y: -20, z: 60, name: "下廉", description: "【定位】前臂背面桡侧，阳溪与曲池连线上，肘横纹下4寸处。<br><br>【功效】理肠通腑，清热利湿。主治腹痛、腹泻、便血、头痛、眩晕、肘臂痛。<br><br>【操作】直刺0.5-1寸。" },
+                    { x: 100, y: -40, z: 58, name: "上廉", description: "【定位】前臂背面桡侧，阳溪与曲池连线上，肘横纹下3寸处。<br><br>【功效】通经活络，理肠通腑。主治腹痛、腹泻、肠鸣、半身不遂、手臂麻木。<br><br>【操作】直刺0.5-1寸。" },
+                    { x: 105, y: -60, z: 55, name: "手三里", description: "【定位】前臂背面桡侧，阳溪与曲池连线上，肘横纹下2寸处。<br><br>【功效】通经活络，清热明目。主治齿痛、颊肿、上肢不遂、腹痛、腹泻。<br><br>【操作】直刺0.8-1.2寸。" },
+                    { x: 110, y: -75, z: 52, name: "曲池", description: "【定位】屈肘成直角，肘横纹外侧端与肱骨外上髁连线中点。<br><br>【功效】清热解表，疏经通络。主治咽喉肿痛、齿痛、目赤痛、瘰疬、瘾疹、热病、上肢不遂。<br><br>【操作】直刺1-1.5寸。" }
+                ]
+            },
+            {
+                name: "足阳明胃经",
+                color: "#8b4513",
+                points: [
+                    { x: -30, y: -150, z: 40, name: "承泣", description: "【定位】面部，瞳孔直下，眼球与眶下缘之间。<br><br>【功效】祛风清热，明目退翳。主治目赤肿痛、流泪、夜盲、眼睑瞤动。<br><br>【操作】以左手拇指向上轻推眼球，紧靠眶缘缓慢直刺0.5-1寸。" },
+                    { x: -25, y: -140, z: 42, name: "四白", description: "【定位】面部，瞳孔直下，眶下孔凹陷处。<br><br>【功效】祛风明目，通经活络。主治目赤痛痒、目翳、眼睑瞤动、口眼歪斜、三叉神经痛。<br><br>【操作】直刺或斜刺0.3-0.5寸。" },
+                    { x: -20, y: -130, z: 45, name: "巨髎", description: "【定位】面部，瞳孔直下，平鼻翼下缘处，鼻唇沟外侧。<br><br>【功效】祛风通络，明目退翳。主治口眼歪斜、眼睑瞤动、鼻衄、齿痛、唇颊肿。<br><br>【操作】斜刺或平刺0.3-0.5寸。" },
+                    { x: -15, y: -120, z: 48, name: "地仓", description: "【定位】面部，口角外侧，上直对瞳孔。<br><br>【功效】祛风通络，消肿止痛。主治口角歪斜、流涎、三叉神经痛、齿痛。<br><br>【操作】斜刺或平刺0.5-0.8寸。" },
+                    { x: -10, y: -110, z: 50, name: "大迎", description: "【定位】下颌角前方，咬肌附着部前缘，当面动脉搏动处。<br><br>【功效】清热消肿，通经活络。主治口歪、颊肿、齿痛、牙关紧闭、面肿。<br><br>【操作】避开动脉，斜刺或平刺0.3-0.5寸。" },
+                    { x: -5, y: -100, z: 52, name: "颊车", description: "【定位】面颊部，下颌角前上方约一横指（中指），咀嚼时咬肌隆起，按之凹陷处。<br><br>【功效】祛风清热，开关通络。主治口歪、齿痛、颊肿、口噤不语。<br><br>【操作】直刺0.3-0.5寸，或平刺0.5-1寸。" },
+                    { x: 0, y: -90, z: 55, name: "下关", description: "【定位】面部耳前方，颧弓与下颌切迹所形成的凹陷中。<br><br>【功效】祛风清热，开关通络。主治牙关紧闭、下颌疼痛、面痛、耳聋、耳鸣。<br><br>【操作】直刺0.5-1寸。" },
+                    { x: 5, y: -80, z: 58, name: "头维", description: "【定位】头侧部，额角发际上0.5寸，头正中线旁开4.5寸。<br><br>【功效】祛风止痛，清头明目。主治头痛、目眩、目痛、迎风流泪。<br><br>【操作】平刺0.5-1寸。" },
+                    { x: -30, y: -50, z: 60, name: "人迎", description: "【定位】颈部，喉结旁开1.5寸，胸锁乳突肌前缘，颈总动脉搏动处。<br><br>【功效】利咽散结，理气降逆。主治咽喉肿痛、胸闷、气喘、瘰疬、瘿气。<br><br>【操作】避开颈总动脉，直刺0.3-0.8寸。" },
+                    { x: -25, y: -30, z: 62, name: "水突", description: "【定位】颈部，胸锁乳突肌前缘，人迎与气舍连线中点。<br><br>【功效】利咽消肿，降逆平喘。主治咽喉肿痛、咳嗽、气喘、瘿瘤。<br><br>【操作】直刺0.3-0.8寸。" },
+                    { x: -20, y: -10, z: 65, name: "气舍", description: "【定位】颈部，锁骨内侧端上缘，胸锁乳突肌胸骨头与锁骨头之间。<br><br>【功效】利咽消肿，降逆平喘。主治咽喉肿痛、气喘、呃逆、瘿瘤。<br><br>【操作】直刺0.3-0.5寸。" },
+                    { x: -15, y: 10, z: 68, name: "缺盆", description: "【定位】锁骨上窝中央，距前正中线4寸。<br><br>【功效】利咽消肿，通经活络。主治咳嗽、气喘、咽喉肿痛、瘰疬、缺盆中痛。<br><br>【操作】直刺0.3-0.5寸。" },
+                    { x: -10, y: 30, z: 70, name: "气户", description: "【定位】胸部，锁骨中点下缘，距前正中线4寸。<br><br>【功效】宽胸理气，止咳平喘。主治咳嗽、气喘、胸胁胀痛、呃逆。<br><br>【操作】斜刺或平刺0.5-0.8寸。" },
+                    { x: -5, y: 50, z: 72, name: "库房", description: "【定位】胸部，第1肋间隙，距前正中线4寸。<br><br>【功效】宽胸理气，止咳平喘。主治咳嗽、气喘、胸胁胀痛、咳吐脓血。<br><br>【操作】斜刺或平刺0.5-0.8寸。" },
+                    { x: 0, y: 70, z: 75, name: "屋翳", description: "【定位】胸部，第2肋间隙，距前正中线4寸。<br><br>【功效】宽胸理气，止咳平喘。主治咳嗽、气喘、胸胁胀痛、乳痈。<br><br>【操作】斜刺或平刺0.5-0.8寸。" },
+                    { x: 5, y: 90, z: 78, name: "膺窗", description: "【定位】胸部，第3肋间隙，距前正中线4寸。<br><br>【功效】宽胸理气，消肿止痛。主治咳嗽、气喘、胸胁胀痛、乳痈。<br><br>【操作】斜刺或平刺0.5-0.8寸。" },
+                    { x: 10, y: 110, z: 80, name: "乳中", description: "【定位】胸部，乳头中央，距前正中线4寸。<br><br>【功效】本穴一般不针不灸，只作胸腹部腧穴的定位标志。<br><br>【操作】无。" },
+                    { x: 15, y: 130, z: 82, name: "乳根", description: "【定位】胸部，乳头直下，乳房根部，第5肋间隙，距前正中线4寸。<br><br>【功效】宽胸理气，活血通乳。主治咳嗽、气喘、胸痛、乳痈、乳汁少。<br><br>【操作】斜刺或平刺0.5-0.8寸。" },
+                    { x: -20, y: 150, z: 85, name: "不容", description: "【定位】上腹部，脐中上6寸，距前正中线2寸。<br><br>【功效】和胃止呕，理气止痛。主治呕吐、胃痛、腹胀、食欲不振。<br><br>【操作】直刺0.5-1寸。" },
+                    { x: -15, y: 165, z: 88, name: "承满", description: "【定位】上腹部，脐中上5寸，距前正中线2寸。<br><br>【功效】和胃理气，降逆止呕。主治胃痛、呕吐、食欲不振、腹胀。<br><br>【操作】直刺0.8-1.2寸。" },
+                    { x: -10, y: 180, z: 90, name: "梁门", description: "【定位】上腹部，脐中上4寸，距前正中线2寸。<br><br>【功效】和胃理气，健脾调中。主治胃痛、呕吐、食欲不振、腹胀、泄泻。<br><br>【操作】直刺0.8-1.2寸。" },
+                    { x: -5, y: 195, z: 92, name: "关门", description: "【定位】上腹部，脐中上3寸，距前正中线2寸。<br><br>【功效】健脾和胃，利水消肿。主治腹痛、腹胀、腹泻、食欲不振、水肿。<br><br>【操作】直刺0.8-1.2寸。" },
+                    { x: 0, y: 210, z: 95, name: "太乙", description: "【定位】上腹部，脐中上2寸，距前正中线2寸。<br><br>【功效】和胃化湿，宁心安神。主治胃痛、消化不良、癫狂、心烦。<br><br>【操作】直刺0.8-1.2寸。" },
+                    { x: 5, y: 225, z: 98, name: "滑肉门", description: "【定位】上腹部，脐中上1寸，距前正中线2寸。<br><br>【功效】和胃化痰，镇惊安神。主治胃痛、呕吐、癫狂、吐舌。<br><br>【操作】直刺0.8-1.2寸。" },
+                    { x: 10, y: 240, z: 100, name: "天枢", description: "【定位】腹部，脐中旁开2寸。<br><br>【功效】调中和胃，理气健脾。主治腹痛、腹胀、便秘、腹泻、痢疾、月经不调。<br><br>【操作】直刺1-1.5寸。" },
+                    { x: 15, y: 255, z: 102, name: "外陵", description: "【定位】下腹部，脐中下1寸，距前正中线2寸。<br><br>【功效】理气和胃，通经止痛。主治腹痛、疝气、月经不调、痛经。<br><br>【操作】直刺1-1.5寸。" },
+                    { x: 20, y: 270, z: 105, name: "大巨", description: "【定位】下腹部，脐中下2寸，距前正中线2寸。<br><br>【功效】理气通便，益肾固精。主治小腹胀痛、便秘、疝气、遗精、早泄。<br><br>【操作】直刺1-1.5寸。" },
+                    { x: 25, y: 285, z: 108, name: "水道", description: "【定位】下腹部，脐中下3寸，距前正中线2寸。<br><br>【功效】清热利湿，通调水道。主治小腹胀痛、疝气、痛经、小便不利。<br><br>【操作】直刺1-1.5寸。" },
+                    { x: 30, y: 300, z: 110, name: "归来", description: "【定位】下腹部，脐中下4寸，距前正中线2寸。<br><br>【功效】温经散寒，调经止痛。主治腹痛、疝气、月经不调、带下、阴挺。<br><br>【操作】直刺1-1.5寸。" },
+                    { x: 35, y: 315, z: 112, name: "气冲", description: "【定位】腹股沟稍上方，脐中下5寸，距前正中线2寸。<br><br>【功效】理气止痛，调经种子。主治腹痛、疝气、月经不调、不孕、阳痿。<br><br>【操作】直刺0.5-1寸。" },
+                    { x: 40, y: 330, z: 115, name: "髀关", description: "【定位】大腿前面，髂前上棘与髌底外侧端连线上，屈股时平会阴。<br><br>【功效】强壮腰膝，通经活络。主治腰膝冷痛、下肢痿痹、股外侧痛。<br><br>【操作】直刺1-2寸。" },
+                    { x: 45, y: 350, z: 118, name: "伏兔", description: "【定位】大腿前面，髂前上棘与髌底外侧端连线上，髌底上6寸。<br><br>【功效】散寒化湿，疏通经络。主治腰痛膝冷、下肢麻痹、疝气、脚气。<br><br>【操作】直刺1-2寸。" },
+                    { x: 50, y: 370, z: 120, name: "阴市", description: "【定位】大腿前面，髂前上棘与髌底外侧端连线上，髌底上3寸。<br><br>【功效】温经散寒，通经活络。主治腿膝痿痹、屈伸不利、疝气、腹胀。<br><br>【操作】直刺1-1.5寸。" },
+                    { x: 55, y: 390, z: 122, name: "梁丘", description: "【定位】屈膝，大腿前面，髂前上棘与髌底外侧端连线上，髌底上2寸。<br><br>【功效】和胃止痛，通经活络。主治急性胃痛、乳痈、膝肿痛、下肢不遂。<br><br>【操作】直刺1-1.5寸。" },
+                    { x: 60, y: 410, z: 125, name: "犊鼻", description: "【定位】屈膝，膝部，髌骨与髌韧带外侧凹陷中。<br><br>【功效】通经活络，疏风散寒。主治膝痛、屈伸不利、脚气。<br><br>【操作】向后内斜刺0.5-1寸。" },
+                    { x: 65, y: 430, z: 128, name: "足三里", description: "【定位】小腿前外侧，犊鼻下3寸，距胫骨前缘一横指（中指）。<br><br>【功效】健脾和胃，扶正培元。主治胃痛、呕吐、腹胀、腹泻、便秘、虚劳。<br><br>【操作】直刺1-2寸。保健要穴。" },
+                    { x: 70, y: 450, z: 130, name: "上巨虚", description: "【定位】小腿前外侧，犊鼻下6寸，距胫骨前缘一横指。<br><br>【功效】通腑化滞，调和肠胃。主治腹痛、腹胀、肠鸣、泄泻、便秘、肠痈。<br><br>【操作】直刺1-1.5寸。" },
+                    { x: 75, y: 470, z: 132, name: "条口", description: "【定位】小腿前外侧，犊鼻下8寸，距胫骨前缘一横指。<br><br>【功效】舒筋活络，理气和胃。主治脘腹疼痛、下肢痿痹、转筋、跗肿。<br><br>【操作】直刺1-1.5寸。" },
+                    { x: 80, y: 490, z: 135, name: "下巨虚", description: "【定位】小腿前外侧，犊鼻下9寸，距胫骨前缘一横指。<br><br>【功效】通调腑气，清化湿热。主治小腹痛、腹胀、肠鸣、泄泻、乳痈。<br><br>【操作】直刺1-1.5寸。" },
+                    { x: 85, y: 510, z: 138, name: "丰隆", description: "【定位】小腿前外侧，外踝尖上8寸，条口外，距胫骨前缘二横指。<br><br>【功效】健脾化痰，和胃降逆。主治头痛、眩晕、痰多咳嗽、呕吐、便秘。<br><br>【操作】直刺1-1.5寸。化痰要穴。" },
+                    { x: 90, y: 530, z: 140, name: "解溪", description: "【定位】足背踝关节横纹中央凹陷处，拇长伸肌腱与趾长伸肌腱之间。<br><br>【功效】清胃泻火，舒筋活络。主治头痛、眩晕、咽喉肿痛、腹胀、足下垂。<br><br>【操作】直刺0.5-1寸。" },
+                    { x: 95, y: 550, z: 142, name: "冲阳", description: "【定位】足背最高处，拇长伸肌腱与趾长伸肌腱之间，足背动脉搏动处。<br><br>【功效】和胃化痰，通络宁神。主治胃痛、腹胀、口眼歪斜、面肿、足痿。<br><br>【操作】避开动脉，直刺0.3-0.5寸。" },
+                    { x: 100, y: 570, z: 145, name: "陷谷", description: "【定位】足背，第2、3跖骨结合部前方凹陷处。<br><br>【功效】和胃健脾，通调腑气。主治面目浮肿、水肿、肠鸣腹痛、足背肿痛。<br><br>【操作】直刺0.3-0.5寸。" },
+                    { x: 105, y: 590, z: 148, name: "内庭", description: "【定位】足背，第2、3趾间缝纹端。<br><br>【功效】清胃泻火，理气止痛。主治齿痛、咽喉肿痛、口歪、鼻衄、胃痛。<br><br>【操作】直刺或斜刺0.3-0.5寸。" },
+                    { x: 110, y: 610, z: 150, name: "厉兑", description: "【定位】足第2趾末节外侧，距趾甲角0.1寸。<br><br>【功效】苏厥醒神，和胃理气。主治鼻衄、齿痛、咽喉肿痛、热病、多梦。<br><br>【操作】浅刺0.1寸。" }
+                ]
+            }
+        ];
+
+        // 初始化
+        function init() {
+            svg = d3.select("#svg");
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            
+            // 创建投影（使用正交投影模拟3D效果）
+            projection = d3.geoOrthographic()
+                .scale(Math.min(width, height) / 2.5)
+                .translate([width / 2, height / 2])
+                .clipAngle(90);
+            
+            path = d3.geoPath().projection(projection);
+            
+            // 创建主分组
+            g = svg.append("g");
+            
+            // 绘制人体轮廓（简化的椭圆表示）
+            drawHumanOutline();
+            
+            // 绘制经络和穴位
+            drawMeridiansAndAcupoints();
+            
+            // 添加交互事件
+            addInteractions();
+            
+            // 开始动画
+            animate();
+        }
+        
+        // 绘制人体轮廓
+        function drawHumanOutline() {
+            const humanBody = {
+                type: "FeatureCollection",
+                features: [
+                    // 头部
+                    {
+                        type: "Feature",
+                        geometry: {
+                            type: "Sphere"
+                        }
+                    }
+                ]
+            };
+            
+            // 绘制简化的身体轮廓
+            const bodyShapes = [
+                // 头部圆形
+                { cx: 0, cy: -200, rx: 80, ry: 90 },
+                // 躯干上部
+                { cx: 0, cy: -50, rx: 100, ry: 120 },
+                // 躯干下部
+                { cx: 0, cy: 150, rx: 90, ry: 100 },
+                // 左臂
+                { cx: -150, cy: -30, rx: 40, ry: 150 },
+                // 右臂
+                { cx: 150, cy: -30, rx: 40, ry: 150 },
+                // 左腿
+                { cx: -50, cy: 350, rx: 50, ry: 180 },
+                // 右腿
+                { cx: 50, cy: 350, rx: 50, ry: 180 }
+            ];
+            
+            bodyShapes.forEach(shape => {
+                g.append("ellipse")
+                    .attr("cx", shape.cx)
+                    .attr("cy", shape.cy)
+                    .attr("rx", shape.rx)
+                    .attr("ry", shape.ry)
+                    .attr("fill", "rgba(255, 200, 150, 0.3)")
+                    .attr("stroke", "rgba(255, 200, 150, 0.5)")
+                    .attr("stroke-width", 2);
+            });
+        }
+        
+        // 绘制经络和穴位
+        function drawMeridiansAndAcupoints() {
+            meridians.forEach((meridian, meridianIndex) => {
+                // 创建经络路径分组
+                const meridianGroup = g.append("g")
+                    .attr("class", "meridian-group")
+                    .attr("data-name", meridian.name);
+                
+                // 绘制连接线路径
+                if (meridian.points.length > 1) {
+                    const lineData = meridian.points.map(p => ({
+                        x: p.x,
+                        y: p.y
+                    }));
+                    
+                    const line = d3.line()
+                        .x(d => d.x)
+                        .y(d => d.y)
+                        .curve(d3.curveBasis);
+                    
+                    meridianGroup.append("path")
+                        .datum(lineData)
+                        .attr("class", "meridian")
+                        .attr("d", line)
+                        .attr("stroke", meridian.color)
+                        .attr("fill", "none")
+                        .attr("stroke-width", 2)
+                        .attr("stroke-opacity", 0.6);
+                }
+                
+                // 绘制穴位点
+                meridian.points.forEach((point, pointIndex) => {
+                    const acupoint = meridianGroup.append("circle")
+                        .attr("class", "acupoint")
+                        .attr("cx", point.x)
+                        .attr("cy", point.y)
+                        .attr("r", 6)
+                        .attr("fill", "#ffd700")
+                        .attr("stroke", meridian.color)
+                        .attr("stroke-width", 2)
+                        .attr("data-name", point.name)
+                        .attr("data-meridian", meridian.name)
+                        .attr("data-description", point.description)
+                        .on("click", function(event) {
+                            event.stopPropagation();
+                            showInfo(point.name, meridian.name, point.description);
+                        })
+                        .on("mouseover", function() {
+                            d3.select(this)
+                                .transition()
+                                .duration(200)
+                                .attr("r", 10)
+                                .attr("fill", "#ff6b6b");
+                        })
+                        .on("mouseout", function() {
+                            d3.select(this)
+                                .transition()
+                                .duration(200)
+                                .attr("r", 6)
+                                .attr("fill", "#ffd700");
+                        });
+                    
+                    // 添加穴位名称标签
+                    meridianGroup.append("text")
+                        .attr("x", point.x + 12)
+                        .attr("y", point.y + 4)
+                        .attr("font-size", "10px")
+                        .attr("fill", meridian.color)
+                        .attr("opacity", 0.8)
+                        .text(point.name);
+                });
+            });
+        }
+        
+        // 添加交互事件
+        function addInteractions() {
+            // 鼠标拖拽旋转
+            svg.on("mousedown", function(event) {
+                isDragging = true;
+                lastMousePosition = { x: event.clientX, y: event.clientY };
+            });
+            
+            svg.on("mousemove", function(event) {
+                if (!isDragging) return;
+                
+                const deltaX = event.clientX - lastMousePosition.x;
+                const deltaY = event.clientY - lastMousePosition.y;
+                
+                rotation.y += deltaX * 0.5;
+                rotation.x += deltaY * 0.5;
+                
+                updateProjection();
+                
+                lastMousePosition = { x: event.clientX, y: event.clientY };
+            });
+            
+            svg.on("mouseup", function() {
+                isDragging = false;
+            });
+            
+            svg.on("mouseleave", function() {
+                isDragging = false;
+            });
+            
+            // 滚轮缩放
+            svg.on("wheel", function(event) {
+                event.preventDefault();
+                const delta = event.deltaY > 0 ? 0.9 : 1.1;
+                scale *= delta;
+                scale = Math.max(0.5, Math.min(2, scale));
+                updateProjection();
+            });
+        }
+        
+        // 更新投影
+        function updateProjection() {
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            
+            projection
+                .rotate([rotation.y, rotation.x])
+                .scale(Math.min(width, height) / 2.5 * scale);
+            
+            g.selectAll(".meridian")
+                .attr("d", path);
+            
+            g.selectAll(".acupoint")
+                .attr("transform", d => {
+                    const coords = projection([d.x, d.y]);
+                    return coords ? `translate(${coords[0]}, ${coords[1]})` : null;
+                });
+        }
+        
+        // 显示信息面板
+        function showInfo(name, meridian, description) {
+            const infoPanel = document.getElementById("info-panel");
+            const infoContent = document.getElementById("info-content");
+            
+            infoContent.innerHTML = `
+                <h2>${name}</h2>
+                <h3>所属经络</h3>
+                <p style="color: #c41e3a; font-weight: bold;">${meridian}</p>
+                <h3>功效与作用</h3>
+                ${description}
+                <h3>温馨提示</h3>
+                <p style="color: #666; font-size: 12px;">针灸操作需由专业医师进行，请勿自行尝试。</p>
+            `;
+            
+            infoPanel.style.display = "block";
+        }
+        
+        // 关闭信息面板
+        function closePanel() {
+            document.getElementById("info-panel").style.display = "none";
+        }
+        
+        // 重置视角
+        function resetView() {
+            rotation = { x: 0, y: 0 };
+            scale = 1;
+            updateProjection();
+        }
+        
+        // 切换自动旋转
+        function toggleRotation() {
+            if (isAutoRotating) {
+                clearInterval(rotationInterval);
+                isAutoRotating = false;
+            } else {
+                isAutoRotating = true;
+                rotationInterval = setInterval(() => {
+                    rotation.y += 0.5;
+                    updateProjection();
+                }, 50);
+            }
+        }
+        
+        // 放大
+        function zoomIn() {
+            scale *= 1.2;
+            scale = Math.min(2, scale);
+            updateProjection();
+        }
+        
+        // 缩小
+        function zoomOut() {
+            scale *= 0.8;
+            scale = Math.max(0.5, scale);
+            updateProjection();
+        }
+        
+        // 动画循环
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // 可以添加平滑动画效果
+        }
+        
+        // 窗口大小变化时重新调整
+        window.addEventListener("resize", function() {
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            
+            svg.attr("width", width).attr("height", height);
+            
+            projection
+                .translate([width / 2, height / 2])
+                .scale(Math.min(width, height) / 2.5 * scale);
+            
+            updateProjection();
+        });
+        
+        // 页面加载完成后初始化
+        window.onload = init;
+    </script>
+</body>
+</html>
